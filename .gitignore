@@ -47,3 +47,11 @@ htmlcov/
 
 # 日誌
 *.log
+logs/
+
+# 配置檔案（可能包含憑證）
+config.json
+
+# 上傳暫存目錄
+uploads/
+downloads/

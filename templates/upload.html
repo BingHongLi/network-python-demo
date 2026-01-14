@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+
+{% block page_title %}上傳檔案{% endblock %}
+
+{% block content %}
+<div class="upload-page">
+    <!-- 選擇 Bucket -->
+    <div class="form-group">
+        <label for="targetBucket">目標 Bucket：</label>
+        <select id="targetBucket" class="form-control">
+            <option value="">-- 選擇 Bucket --</option>
+        </select>
+    </div>
+
+    <!-- 單一檔案上傳 -->
+    <div class="upload-section">
+        <h2>📤 單一檔案上傳</h2>
+        <div class="upload-box" id="singleUploadBox">
+            <input type="file" id="singleFile" onchange="handleSingleFileSelect()">
+            <div class="upload-placeholder">
+                <p>📁 點擊選擇檔案或拖放到這裡</p>
+            </div>
+        </div>
+        <button class="btn btn-primary btn-lg" onclick="uploadSingleFile()">上傳檔案</button>
+    </div>
+
+    <!-- 批次上傳 -->
+    <div class="upload-section">
+        <h2>📦 批次上傳</h2>
+        <div class="upload-box" id="batchUploadBox">
+            <input type="file" id="batchFiles" multiple onchange="handleBatchFileSelect()">
+            <div class="upload-placeholder">
+                <p>📁 點擊選擇多個檔案或拖放到這裡</p>
+            </div>
+        </div>
+        <div id="filesList" class="files-list"></div>
+        <button class="btn btn-primary btn-lg" onclick="uploadBatchFiles()">批次上傳</button>
+    </div>
+
+    <!-- 上傳進度 -->
+    <div id="uploadProgress" class="upload-progress" style="display: none;">
+        <div class="progress-bar">
+            <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <p id="progressText">上傳中...</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let singleFile = null;
+let batchFiles = [];
+
+// 載入 buckets
+function loadBuckets() {
+    fetch('/api/buckets')
+        .then(response => response.json())
+        .then(data => {
+            const select = document.getElementById('targetBucket');
+            if (data.success && data.data.length > 0) {
+                data.data.forEach(bucket => {
+                    const option = document.createElement('option');
+                    option.value = bucket.name;
+                    option.textContent = bucket.name;
+                    select.appendChild(option);
+                });
+                
+                // 如果 URL 有參數，自動選擇
+                const params = new URLSearchParams(window.location.search);
+                const bucketParam = params.get('bucket');
+                if (bucketParam) {
+                    select.value = bucketParam;
+                }
+            }
+        });
+}
+
+// 處理單一檔案選擇
+function handleSingleFileSelect() {
+    const input = document.getElementById('singleFile');
+    if (input.files.length > 0) {
+        singleFile = input.files[0];
+        document.querySelector('#singleUploadBox .upload-placeholder p').textContent = 
+            `✅ 已選擇: ${singleFile.name}`;
+    }
+}
+
+// 處理批次檔案選擇
+function handleBatchFileSelect() {
+    const input = document.getElementById('batchFiles');
+    batchFiles = Array.from(input.files);
+    
+    const filesList = document.getElementById('filesList');
+    filesList.innerHTML = batchFiles.map((file, index) => `
+        <div class="file-item">
+            <span>📄 ${file.name} (${formatFileSize(file.size)})</span>
+            <button class="btn btn-sm btn-danger" onclick="removeBatchFile(${index})">移除</button>
+        </div>
+    `).join('');
+    
+    document.querySelector('#batchUploadBox .upload-placeholder p').textContent = 
+        `✅ 已選擇 ${batchFiles.length} 個檔案`;
+}
+
+// 移除批次檔案
+function removeBatchFile(index) {
+    batchFiles.splice(index, 1);
+    handleBatchFileSelect();
+}
+
+// 上傳單一檔案
+function uploadSingleFile() {
+    const bucket = document.getElementById('targetBucket').value;
+    
+    if (!bucket) {
+        showToast('請選擇目標 Bucket', 'error');
+        return;
+    }
+    
+    if (!singleFile) {
+        showToast('請選擇檔案', 'error');
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('file', singleFile);
+    formData.append('bucket_name', bucket);
+    
+    uploadWithProgress('/api/upload/single', formData, '單一檔案上傳');
+}
+
+// 批次上傳
+function uploadBatchFiles() {
+    const bucket = document.getElementById('targetBucket').value;
+    
+    if (!bucket) {
+        showToast('請選擇目標 Bucket', 'error');
+        return;
+    }
+    
+    if (batchFiles.length === 0) {
+        showToast('請選擇檔案', 'error');
+        return;
+    }
+    
+    const formData = new FormData();
+    batchFiles.forEach(file => {
+        formData.append('files[]', file);
+    });
+    formData.append('bucket_name', bucket);
+    
+    uploadWithProgress('/api/upload/batch', formData, '批次上傳');
+}
+
+// 帶進度的上傳
+function uploadWithProgress(url, formData, type) {
+    const progressDiv = document.getElementById('uploadProgress');
+    const progressFill = document.getElementById('progressFill');
+    const progressText = document.getElementById('progressText');
+    
+    progressDiv.style.display = 'block';
+    progressFill.style.width = '0%';
+    progressText.textContent = `${type}中...`;
+    
+    fetch(url, {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        progressFill.style.width = '100%';
+        
+        if (data.success) {
+            progressText.textContent = `✅ ${type}成功！`;
+            showToast(`${type}成功`, 'success');
+            
+            // 重置
+            setTimeout(() => {
+                progressDiv.style.display = 'none';
+                singleFile = null;
+                batchFiles = [];
+                document.getElementById('singleFile').value = '';
+                document.getElementById('batchFiles').value = '';
+                document.querySelector('#singleUploadBox .upload-placeholder p').textContent = 
+                    '📁 點擊選擇檔案或拖放到這裡';
+                document.querySelector('#batchUploadBox .upload-placeholder p').textContent = 
+                    '📁 點擊選擇多個檔案或拖放到這裡';
+                document.getElementById('filesList').innerHTML = '';
+            }, 2000);
+        } else {
+            progressText.textContent = `❌ ${type}失敗`;
+            showToast(`${type}失敗: ${data.message}`, 'error');
+        }
+    })
+    .catch(error => {
+        progressText.textContent = `❌ ${type}失敗`;
+        showToast(`${type}失敗: ${error.message}`, 'error');
+    });
+}
+
+// 格式化檔案大小
+function formatFileSize(bytes) {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+}
+
+// 頁面載入時執行
+document.addEventListener('DOMContentLoaded', loadBuckets);
+</script>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <!-- 狀態卡片 -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-icon">🔗</div>
+            <div class="stat-content">
+                <h3>連線狀態</h3>
+                <p class="stat-value {% if connection_status == '已連接' %}status-success{% else %}status-error{% endif %}">
+                    {{ connection_status }}
+                </p>
+                <p class="stat-detail">{{ endpoint_url }}</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">🗂️</div>
+            <div class="stat-content">
+                <h3>Bucket 數量</h3>
+                <p class="stat-value">{{ bucket_count }}</p>
+                <p class="stat-detail">目前總數</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon">📊</div>
+            <div class="stat-content">
+                <h3>系統版本</h3>
+                <p class="stat-value">v1.0</p>
+                <p class="stat-detail">LocalStack S3</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 快速操作 -->
+    <div class="quick-actions">
+        <h2>快速操作</h2>
+        <div class="action-buttons">
+            <a href="{{ url_for('buckets_page') }}" class="action-btn primary">
+                <span class="btn-icon">🗂️</span>
+                <span>管理 Buckets</span>
+            </a>
+            <a href="{{ url_for('upload_page') }}" class="action-btn secondary">
+                <span class="btn-icon">⬆️</span>
+                <span>上傳檔案</span>
+            </a>
+            <a href="{{ url_for('settings_page') }}" class="action-btn tertiary">
+                <span class="btn-icon">⚙️</span>
+                <span>系統設定</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- 說明區域 -->
+    <div class="info-section">
+        <h2>關於本系統</h2>
+        <div class="info-content">
+            <p>這是一個基於 LocalStack 的 S3 檔案管理系統，提供以下功能：</p>
+            <ul>
+                <li>✅ Bucket 建立、刪除與管理</li>
+                <li>✅ 檔案上傳、下載與刪除</li>
+                <li>✅ 批次上傳多個檔案</li>
+                <li>✅ 檔案搜尋與過濾</li>
+                <li>✅ 配置管理與持久化</li>
+                <li>✅ 完整的操作日誌記錄</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}

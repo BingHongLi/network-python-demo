@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+
+{% block page_title %}系統設定{% endblock %}
+
+{% block content %}
+<div class="settings-page">
+    <h2>🔄 環境模式</h2>
+    <div class="mode-switcher">
+        <p class="mode-description">選擇 S3 服務環境：LocalStack（本地開發）或 AWS S3（正式環境）</p>
+        <div class="mode-buttons">
+            <button class="mode-btn" id="localstackBtn" onclick="switchToLocalStack()">
+                🖥️ LocalStack<br>
+                <small>本地開發環境</small>
+            </button>
+            <button class="mode-btn" id="awsBtn" onclick="switchToAWS()">
+                ☁️ AWS S3<br>
+                <small>正式雲端環境</small>
+            </button>
+        </div>
+        <div class="current-mode">
+            目前模式: <span id="currentMode" class="mode-badge">載入中...</span>
+        </div>
+    </div>
+    
+    <hr>
+    
+    <h2>⚙️ 環境配置</h2>
+    
+    <!-- LocalStack 設定區塊 -->
+    <div id="localstackSettings" class="settings-section" style="display:none;">
+        <h3>LocalStack 設定</h3>
+        <form id="localstackForm" onsubmit="saveLocalStackSettings(event)">
+            <div class="form-group">
+                <label for="localstack_endpoint">Endpoint URL：</label>
+                <input type="text" id="localstack_endpoint" class="form-control" placeholder="http://localhost:4566">
+            </div>
+            <button type="submit" class="btn btn-primary">💾 儲存 LocalStack 設定</button>
+        </form>
+    </div>
+    
+    <!-- AWS 設定區塊 -->
+    <div id="awsSettings" class="settings-section" style="display:none;">
+        <h3>AWS S3 設定</h3>
+        <div class="alert alert-warning">
+            ⚠️ <strong>安全提示：</strong>建議使用環境變數（.env 檔案）來存儲 AWS 憑證，而不是直接在此輸入。
+        </div>
+        <form id="awsForm" onsubmit="saveAWSSettings(event)">
+            <div class="form-group">
+                <label for="aws_region">AWS Region：</label>
+                <input type="text" id="aws_region" class="form-control" placeholder="ap-northeast-1">
+            </div>
+            <div class="form-group">
+                <label for="aws_access_key">Access Key ID：</label>
+                <input type="text" id="aws_access_key" class="form-control" placeholder="選填（建議使用 .env）">
+            </div>
+            <div class="form-group">
+                <label for="aws_secret_key">Secret Access Key：</label>
+                <input type="password" id="aws_secret_key" class="form-control" placeholder="選填（建議使用 .env）">
+            </div>
+            <button type="submit" class="btn btn-primary">💾 儲存 AWS 設定</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 載入配置
+function loadConfig() {
+    fetch('/api/config')
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                const config = data.data;
+                const mode = config.env_mode || (config.use_localstack ? 'local' : 'aws');
+                
+                // 更新模式顯示
+                const modeText = mode === 'local' ? 'LocalStack' : 'AWS S3';
+                const modeBadge = document.getElementById('currentMode');
+                modeBadge.textContent = modeText;
+                modeBadge.className = `mode-badge mode-${mode}`;
+                
+                // 高亮當前模式按鈕
+                document.getElementById('localstackBtn').classList.toggle('active', mode === 'local');
+                document.getElementById('awsBtn').classList.toggle('active', mode === 'aws');
+                
+                // 顯示對應的設定區塊
+                if (mode === 'local') {
+                    document.getElementById('localstackSettings').style.display = 'block';
+                    document.getElementById('awsSettings').style.display = 'none';
+                    document.getElementById('localstack_endpoint').value = config.endpoint_url || 'http://localhost:4566';
+                } else {
+                    document.getElementById('localstackSettings').style.display = 'none';
+                    document.getElementById('awsSettings').style.display = 'block';
+                    document.getElementById('aws_region').value = config.region || 'ap-northeast-1';
+                }
+                
+                // 常用 buckets
+                const favList = document.getElementById('favoriteBuckets');
+                if (config.favorite_buckets && config.favorite_buckets.length > 0) {
+                    favList.innerHTML = config.favorite_buckets.map(bucket => `
+                        <div class="favorite-item">${bucket}</div>
+                    `).join('');
+                } else {
+                    favList.innerHTML = '<p class="text-muted">尚無常用 Buckets</p>';
+                }
+            }
+        });
+}
+
+// 切換到 LocalStack
+function switchToLocalStack() {
+    if (!confirm('確定要切換到 LocalStack 模式嗎？\n系統將重新連線到本地開發環境。')) {
+        return;
+    }
+    
+    fetch('/api/config/switch-mode', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({mode: 'localstack'})
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showToast('已切換到 LocalStack 模式', 'success');
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showToast('切換失敗: ' + data.message, 'error');
+        }
+    })
+    .catch(error => {
+        showToast('切換失敗: ' + error.message, 'error');
+    });
+}
+
+// 切換到 AWS
+function switchToAWS() {
+    if (!confirm('確定要切換到 AWS S3 模式嗎？\n系統將連線到真實的 AWS S3 服務。\n\n請確保已在 .env 檔案中設定 AWS 憑證。')) {
+        return;
+    }
+    
+    fetch('/api/config/switch-mode', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({mode: 'aws'})
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showToast('已切換到 AWS S3 模式', 'success');
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showToast('切換失敗: ' + data.message, 'error');
+        }
+    })
+    .catch(error => {
+        showToast('切換失敗: ' + error.message, 'error');
+    });
+}
+
+// 儲存 LocalStack 設定
+function saveLocalStackSettings(event) {
+    event.preventDefault();
+    
+    const endpoint = document.getElementById('localstack_endpoint').value;
+    
+    fetch('/api/config', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({endpoint_url: endpoint})
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showToast('LocalStack 設定已儲存', 'success');
+        } else {
+            showToast('儲存失敗: ' + data.message, 'error');
+        }
+    })
+    .catch(error => {
+        showToast('儲存失敗: ' + error.message, 'error');
+    });
+}
+
+// 儲存 AWS 設定
+function saveAWSSettings(event) {
+    event.preventDefault();
+    
+    const config = {
+        region: document.getElementById('aws_region').value
+    };
+    
+    const accessKey = document.getElementById('aws_access_key').value.trim();
+    const secretKey = document.getElementById('aws_secret_key').value.trim();
+    
+    if (accessKey) config.aws_access_key_id = accessKey;
+    if (secretKey) config.aws_secret_access_key = secretKey;
+    
+    fetch('/api/config', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(config)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showToast('AWS 設定已儲存', 'success');
+        } else {
+            showToast('儲存失敗: ' + data.message, 'error');
+        }
+    })
+    .catch(error => {
+        showToast('儲存失敗: ' + error.message, 'error');
+    });
+}
+
+// 頁面載入時執行
+document.addEventListener('DOMContentLoaded', loadConfig);
+</script>
+{% endblock %}

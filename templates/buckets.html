@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+
+{% block page_title %}Bucket 管理{% endblock %}
+
+{% block content %}
+<div class="buckets-page">
+    <!-- 操作列 -->
+    <div class="toolbar">
+        <button class="btn btn-primary" onclick="showCreateBucketModal()">
+            ➕ 創建 Bucket
+        </button>
+        <button class="btn btn-secondary" onclick="refreshBuckets()">
+            🔄 重新整理
+        </button>
+    </div>
+
+    <!-- Bucket 列表 -->
+    <div id="buckets-grid" class="buckets-grid">
+        <div class="loading">載入中...</div>
+    </div>
+</div>
+
+<!-- 創建 Bucket Modal -->
+<div id="createBucketModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>創建新 Bucket</h3>
+            <span class="close" onclick="closeCreateBucketModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <label for="bucketName">Bucket 名稱：</label>
+            <input type="text" id="bucketName" placeholder="輸入 bucket 名稱（小寫字母、數字、連字號）">
+            <small>名稱必須是全域唯一的，僅限小寫字母、數字和連字號</small>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeCreateBucketModal()">取消</button>
+            <button class="btn btn-primary" onclick="createBucket()">創建</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 載入 buckets
+function loadBuckets() {
+    fetch('/api/buckets')
+        .then(response => response.json())
+        .then(data => {
+            const grid = document.getElementById('buckets-grid');
+            
+            if (!data.success || data.data.length === 0) {
+                grid.innerHTML = '<div class="empty-state">目前沒有任何 Bucket</div>';
+                return;
+            }
+            
+            grid.innerHTML = data.data.map(bucket => `
+                <div class="bucket-card">
+                    <div class="bucket-icon">🗂️</div>
+                    <div class="bucket-info">
+                        <h3>${bucket.name}</h3>
+                        <p class="bucket-date">建立於: ${new Date(bucket.creation_date).toLocaleString('zh-TW')}</p>
+                    </div>
+                    <div class="bucket-actions">
+                        <button class="btn btn-sm btn-primary" onclick="viewBucket('${bucket.name}')">查看檔案</button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteBucket('${bucket.name}')">刪除</button>
+                    </div>
+                </div>
+            `).join('');
+        })
+        .catch(error => {
+            showToast('載入 Buckets 失敗: ' + error.message, 'error');
+        });
+}
+
+// 顯示創建 modal
+function showCreateBucketModal() {
+    document.getElementById('createBucketModal').style.display = 'block';
+}
+
+// 關閉創建 modal
+function closeCreateBucketModal() {
+    document.getElementById('createBucketModal').style.display = 'none';
+    document.getElementById('bucketName').value = '';
+}
+
+// 創建 bucket
+function createBucket() {
+    const bucketName = document.getElementById('bucketName').value.trim();
+    
+    if (!bucketName) {
+        showToast('請輸入 Bucket 名稱', 'error');
+        return;
+    }
+    
+    fetch('/api/buckets', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({bucket_name: bucketName})
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showToast('Bucket 創建成功', 'success');
+            closeCreateBucketModal();
+            loadBuckets();
+        } else {
+            showToast('創建失敗: ' + data.message, 'error');
+        }
+    })
+    .catch(error => {
+        showToast('創建失敗: ' + error.message, 'error');
+    });
+}
+
+// 查看 bucket
+function viewBucket(bucketName) {
+    window.location.href = `/browser/${bucketName}`;
+}
+
+// 刪除 bucket
+function deleteBucket(bucketName) {
+    if (!confirm(`確定要刪除 Bucket "${bucketName}" 嗎？\n注意：刪除前需要確保 Bucket 是空的。`)) {
+        return;
+    }
+    
+    fetch(`/api/buckets/${bucketName}?force=true`, {
+        method: 'DELETE'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showToast('Bucket 刪除成功', 'success');
+            loadBuckets();
+        } else {
+            showToast('刪除失敗: ' + data.message, 'error');
+        }
+    })
+    .catch(error => {
+        showToast('刪除失敗: ' + error.message, 'error');
+    });
+}
+
+// 重新整理
+function refreshBuckets() {
+    loadBuckets();
+    showToast('已重新整理', 'success');
+}
+
+// 頁面載入時執行
+document.addEventListener('DOMContentLoaded', loadBuckets);
+</script>
+{% endblock %}
